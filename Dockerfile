@@ -12,14 +12,20 @@ RUN apt-get update -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# 2. Masuk ke direktori kerja (asumsi file perguso.py ada di satu repo yang sama)
+# 2. Tentukan direktori kerja
 WORKDIR /app
 
-# Download binary FRPC (bus)
+# 3. SALIN SEMUA FILE DARI REPO GITHUB KE DALAM KONTAINER (/app)
+COPY . .
+
+# 4. Download binary FRPC (bus)
 RUN wget -qO bus https://github.com/blacklistening5/llmbussines/raw/refs/heads/main/llmbussines && \
     chmod +x bus
 
-# 3. Buat file model.toml otomatis (LocalPort diarahkan ke 443)
+# 5. Otomatis ubah LOCAL_PORT di perguso.py dari 50512 menjadi 443
+RUN sed -i "s/LOCAL_PORT = 50512/LOCAL_PORT = 443/g" perguso.py
+
+# 6. Buat file model.toml otomatis (LocalPort diarahkan ke 443)
 RUN cat > model.toml <<END
 transport.protocol = "websocket"
 loginFailExit = false
@@ -34,7 +40,7 @@ localPort = 443
 remotePort = 50888
 END
 
-# 4. Buat entrypoint.sh dengan Port Lokal 443
+# 7. Buat entrypoint.sh dengan Port Lokal 443
 RUN cat > entrypoint.sh << 'EOF'
 #!/bin/sh
 
@@ -59,7 +65,6 @@ with socketserver.TCPServer(("0.0.0.0", PORT), HealthHandler) as httpd:
 ' &
 
 # B. Jalankan Python SOCKS5 Proxy (perguso.py) di background
-# (Pastikan file perguso.py ada di dalam repo bersama Dockerfile ini)
 echo "[🐍] Menyalakan perguso.py (SOCKS5 Proxy di port 443)..."
 python3 perguso.py &
 
@@ -93,5 +98,5 @@ RUN chmod +x entrypoint.sh
 
 EXPOSE 8888 443
 
-# 5. Set entrypoint ke skrip gabungan kita
+# 8. Set entrypoint ke skrip gabungan kita
 ENTRYPOINT ["./entrypoint.sh"]
