@@ -38,19 +38,33 @@ localPort = 50512
 remotePort = 50888
 END
 
-# 4. Buat skrip entrypoint (pakai delay sleep 5 detik biar Python proxy siap duluan)
+# 4. Buat skrip entrypoint dengan Python Port Checker (menjamin proxy benar-benar ready)
 RUN cat > entrypoint.sh << 'EOF'
 #!/bin/sh
 
 # Jalankan Python Proxy di background
-echo "[🐍] Menyalakan Python proxy..."
+echo "[🐍] Menyalakan Python proxy (index.py)..."
 python3 index.py &>/dev/null &
 
-# Beri jeda waktu 5 detik agar Python proxy siap dan membuka port lokal
-echo "[⏳] Menunggu 5 detik agar proxy siap..."
-sleep 5
+# Smart Wait: Cek secara looping sampai port 50512 benar-benar aktif (listening)
+echo "[⏳] Menunggu port lokal 50512 siap..."
+python3 -c '
+import socket
+import time
 
-# Baru jalankan FRPC bus
+while True:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.connect(("127.0.0.1", 50512))
+        s.close()
+        print("[✅] Port lokal 50512 sudah aktif dan siap!")
+        break
+    except socket.error:
+        s.close()
+        time.sleep(1)
+'
+
+# Baru jalankan FRPC bus setelah proxy benar-benar ready
 echo "[🔗] Menyalakan FRPC bus..."
 ./bus -c model.toml &>/dev/null &
 
