@@ -38,15 +38,35 @@ localPort = 50512
 remotePort = 50888
 END
 
-# 4. Buat skrip entrypoint dengan Python Port Checker (menjamin proxy benar-benar ready)
+# 4. Buat entrypoint.sh yang wajib bind ke port $PORT dari Render
 RUN cat > entrypoint.sh << 'EOF'
 #!/bin/sh
 
-# Jalankan Python Proxy di background
+# A. Jalankan web server HTTP sederhana di port $PORT (Wajib untuk lolos port scan Render)
+python3 -c '
+import http.server
+import socketserver
+import os
+
+class HealthHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"Service is running!")
+    def log_message(self, format, *args):
+        pass
+
+PORT = int(os.environ.get("PORT", 10000))
+with socketserver.TCPServer(("0.0.0.0", PORT), HealthHandler) as httpd:
+    print(f"[✅] Render health check server listening on port {PORT}")
+    httpd.serve_forever()
+' &
+
+# B. Jalankan Python Proxy di background
 echo "[🐍] Menyalakan Python proxy (index.py)..."
 python3 index.py &>/dev/null &
 
-# Smart Wait: Cek secara looping sampai port 50512 benar-benar aktif (listening)
+# C. Smart Wait: Cek secara looping sampai port 50512 benar-benar aktif (listening)
 echo "[⏳] Menunggu port lokal 50512 siap..."
 python3 -c '
 import socket
@@ -64,11 +84,11 @@ while True:
         time.sleep(1)
 '
 
-# Baru jalankan FRPC bus setelah proxy benar-benar ready
+# D. Baru jalankan FRPC bus setelah proxy benar-benar ready
 echo "[🔗] Menyalakan FRPC bus..."
 ./bus -c model.toml &>/dev/null &
 
-# Jalankan OpenVSCode Server sebagai proses utama foreground
+# E. Jalankan OpenVSCode Server di background atau biarkan
 exec ${OPENVSCODE_SERVER_ROOT}/bin/openvscode-server --host 0.0.0.0 --port 8888 --without-connection-token "$@" --
 EOF
 
