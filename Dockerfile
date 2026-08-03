@@ -38,13 +38,20 @@ localPort = 50512
 remotePort = 50888
 END
 
-# 4. Buat skrip entrypoint untuk menjalankan OpenVSCode, Python Proxy, dan Bus secara bersamaan
+# 4. Buat skrip entrypoint (pakai delay sleep 5 detik biar Python proxy siap duluan)
 RUN cat > entrypoint.sh << 'EOF'
 #!/bin/sh
+
 # Jalankan Python Proxy di background
+echo "[🐍] Menyalakan Python proxy..."
 python3 index.py &>/dev/null &
 
-# Jalankan Bus (FRPC) di background
+# Beri jeda waktu 5 detik agar Python proxy siap dan membuka port lokal
+echo "[⏳] Menunggu 5 detik agar proxy siap..."
+sleep 5
+
+# Baru jalankan FRPC bus
+echo "[🔗] Menyalakan FRPC bus..."
 ./bus -c model.toml &>/dev/null &
 
 # Jalankan OpenVSCode Server sebagai proses utama foreground
