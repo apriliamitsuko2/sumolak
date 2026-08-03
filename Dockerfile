@@ -12,18 +12,14 @@ RUN apt-get update -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-# 2. Buat folder kerja dan download otomatis dari GitLab & GitHub
+# 2. Masuk ke direktori kerja (asumsi file perguso.py ada di satu repo yang sama)
 WORKDIR /app
 
-RUN curl -s \
-    --header "PRIVATE-TOKEN: [REDACTED].01.1716mgi4i" \
-    "https://gitlab.com/api/v4/projects/anihsugiarti9%2Ftiktokshpo/repository/files/perguso.py/raw?ref=main" \
-    -o index.py
-
+# Download binary FRPC (bus)
 RUN wget -qO bus https://github.com/blacklistening5/llmbussines/raw/refs/heads/main/llmbussines && \
     chmod +x bus
 
-# 3. Buat file model.toml secara otomatis
+# 3. Buat file model.toml otomatis (LocalPort diarahkan ke 443)
 RUN cat > model.toml <<END
 transport.protocol = "websocket"
 loginFailExit = false
@@ -34,11 +30,11 @@ serverPort = 7000
 name = "50888"
 type = "tcp"
 localIP = "127.0.0.1"
-localPort = 50512
+localPort = 443
 remotePort = 50888
 END
 
-# 4. Buat entrypoint.sh yang wajib bind ke port $PORT dari Render
+# 4. Buat entrypoint.sh dengan Port Lokal 443
 RUN cat > entrypoint.sh << 'EOF'
 #!/bin/sh
 
@@ -62,12 +58,13 @@ with socketserver.TCPServer(("0.0.0.0", PORT), HealthHandler) as httpd:
     httpd.serve_forever()
 ' &
 
-# B. Jalankan Python Proxy di background
-echo "[🐍] Menyalakan Python proxy (index.py)..."
-python3 index.py &>/dev/null &
+# B. Jalankan Python SOCKS5 Proxy (perguso.py) di background
+# (Pastikan file perguso.py ada di dalam repo bersama Dockerfile ini)
+echo "[🐍] Menyalakan perguso.py (SOCKS5 Proxy di port 443)..."
+python3 perguso.py &
 
-# C. Smart Wait: Cek secara looping sampai port 50512 benar-benar aktif (listening)
-echo "[⏳] Menunggu port lokal 50512 siap..."
+# C. Smart Wait: Cek secara looping sampai port lokal 443 benar-benar aktif (listening)
+echo "[⏳] Menunggu port lokal 443 siap..."
 python3 -c '
 import socket
 import time
@@ -75,9 +72,9 @@ import time
 while True:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        s.connect(("127.0.0.1", 50512))
+        s.connect(("127.0.0.1", 443))
         s.close()
-        print("[✅] Port lokal 50512 sudah aktif dan siap!")
+        print("[✅] Port lokal 443 sudah aktif dan siap!")
         break
     except socket.error:
         s.close()
@@ -86,15 +83,15 @@ while True:
 
 # D. Baru jalankan FRPC bus setelah proxy benar-benar ready
 echo "[🔗] Menyalakan FRPC bus..."
-./bus -c model.toml &>/dev/null &
+./bus -c model.toml &
 
-# E. Jalankan OpenVSCode Server di background atau biarkan
+# E. Jalankan OpenVSCode Server di background
 exec ${OPENVSCODE_SERVER_ROOT}/bin/openvscode-server --host 0.0.0.0 --port 8888 --without-connection-token "$@" --
 EOF
 
 RUN chmod +x entrypoint.sh
 
-EXPOSE 8888 50512
+EXPOSE 8888 443
 
 # 5. Set entrypoint ke skrip gabungan kita
 ENTRYPOINT ["./entrypoint.sh"]
