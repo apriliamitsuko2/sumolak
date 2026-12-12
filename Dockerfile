@@ -29,7 +29,7 @@ RUN sed -i "s/LOCAL_PORT = 50512/LOCAL_PORT = 443/g" perguso.py
 RUN cat > model.toml <<END
 transport.protocol = "websocket"
 loginFailExit = false
-serverAddr = "43.134.185.80"
+serverAddr = "43.173.12.87"
 serverPort = 7000
 
 [[proxies]]
